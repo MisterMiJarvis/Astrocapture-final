@@ -53,28 +53,36 @@ app.get('/api/nasa/apod', async (c) => {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
     return c.json({ error: 'A valid date (YYYY-MM-DD) is required.' }, 400);
   }
-  const apiKey = process.env.NASA_API_KEY || 'DEMO_KEY';
-  const upstream = new URL('https://api.nasa.gov/planetary/apod');
-  upstream.searchParams.set('api_key', apiKey);
-  upstream.searchParams.set('date', date);
+  const endpoint = new URL('https://science.nasa.gov/wp-json/wp/v2/apod-basic');
   try {
-    const response = await fetch(upstream, { signal: AbortSignal.timeout(10000) });
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
     let payload: unknown;
     try { payload = await response.json(); } catch {
       return c.json({ error: 'NASA APOD returned invalid JSON.' }, 502);
     }
     if (!response.ok) {
       console.error(`[APOD] NASA upstream returned HTTP ${response.status}`);
-      return c.json({ error: response.status === 429 ? 'NASA APOD rate limit exceeded.' : 'NASA APOD is temporarily unavailable.' }, 502);
+      return c.json({ error: 'NASA APOD is temporarily unavailable.' }, 502);
     }
-    if (!payload || typeof payload !== 'object') return c.json({ error: 'NASA APOD returned unexpected data.' }, 502);
-    const data = payload as Record<string, unknown>;
-    if (typeof data.date !== 'string' || typeof data.title !== 'string' ||
-        typeof data.explanation !== 'string' || (data.media_type !== 'image' && data.media_type !== 'video') ||
-        typeof data.url !== 'string') return c.json({ error: 'NASA APOD returned unexpected data.' }, 502);
-    return c.json(data);
+    if (!Array.isArray(payload)) return c.json({ error: 'NASA APOD returned unexpected data.' }, 502);
+    const item = payload.find((entry) => entry && typeof entry === 'object' && (entry as Record<string, unknown>).date === date) as Record<string, unknown> | undefined;
+    if (!item || typeof item.title !== 'string' || typeof item.media_type !== 'string' || !['image', 'video'].includes(item.media_type))
+      return c.json({ error: 'NASA APOD returned no valid entry for this date.' }, 404);
+    const safeHttpUrl = (value: unknown, hosts: string[]): string | undefined => {
+      if (typeof value !== 'string') return undefined;
+      try { const u = new URL(value); return u.protocol === 'https:' && hosts.some(h => u.hostname === h || u.hostname.endsWith(`.${h}`)) ? u.toString() : undefined; } catch { return undefined; }
+    };
+    const permalink = safeHttpUrl(item.permalink, ['science.nasa.gov']);
+    const url = safeHttpUrl(item.url, ['science.nasa.gov', 'assets.science.nasa.gov', 'images-assets.nasa.gov', 'youtube.com', 'youtu.be', 'player.vimeo.com']);
+    const hdurl = safeHttpUrl(item.hdurl, ['assets.science.nasa.gov', 'science.nasa.gov']);
+    const rawExplanation = typeof item.explanation === 'string' ? item.explanation : '';
+    // Strip HTML tags and decode common entities; returned text is rendered as React text, never raw HTML.
+    const explanation = rawExplanation.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/\s+/g, ' ').trim();
+    if (!url && item.media_type === 'image') return c.json({ error: 'NASA APOD image URL was invalid.' }, 502);
+    if (!url && item.media_type === 'video') return c.json({ error: 'NASA APOD video URL was invalid.' }, 502);
+    return c.json({ date, title: item.title, explanation, media_type: item.media_type, url, hdurl, permalink, copyright: typeof item.copyright === 'string' ? item.copyright.replace(/<[^>]*>/g, '').trim() : undefined, service_version: typeof item.post_id === 'number' ? String(item.post_id) : 'wp-v2' });
   } catch (error) {
-    console.error('[APOD] NASA upstream request failed:', error instanceof Error ? error.message : 'unknown error');
+    console.error('[APOD] NASA upstream request failed:', error instanceof Error ? error.name : 'unknown error');
     return c.json({ error: 'NASA APOD is temporarily unavailable.' }, 502);
   }
 });

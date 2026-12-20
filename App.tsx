@@ -2796,7 +2796,8 @@ const ImageOfTheDayView: React.FC = () => {
                         <div className="bg-surface border border-border p-6 rounded-lg">
                             <h2 className="text-2xl font-display font-bold mb-2">{nasaApod.title}</h2>
                             <p className="text-sm text-text-secondary mb-4">By: {nasaApod.copyright || 'NASA'}</p>
-                            {nasaApod.media_type === 'image' ? <img src={nasaApod.hdurl || nasaApod.url} alt={nasaApod.title} className="w-full rounded-md" /> : <iframe src={nasaApod.url} className="w-full aspect-video rounded-md" />}
+                            {nasaApod.media_type === 'image' ? <img src={nasaApod.hdurl || nasaApod.url} alt={nasaApod.title} className="w-full rounded-md" /> : <iframe src={nasaApod.url} title={nasaApod.title} sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="no-referrer" className="w-full aspect-video rounded-md" />}
+                            {nasaApod.permalink && <a href={nasaApod.permalink} target="_blank" rel="noopener noreferrer" className="inline-block mt-3 text-primary hover:underline">View NASA article</a>}
                             <p className="mt-4 text-text-secondary leading-relaxed">{nasaApod.explanation}</p>
                         </div>
                     )}

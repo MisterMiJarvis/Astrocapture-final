@@ -24,7 +24,8 @@ export const fetchImageOfTheDay = async (date: Date): Promise<APOD> => {
     const data = payload as Partial<APOD>;
     if (typeof data.date !== 'string' || typeof data.title !== 'string' ||
         typeof data.explanation !== 'string' || (data.media_type !== 'image' && data.media_type !== 'video') ||
-        typeof data.url !== 'string') {
+        typeof data.url !== 'string' || (data.permalink != null && typeof data.permalink !== 'string') ||
+        (data.hdurl != null && typeof data.hdurl !== 'string')) {
         throw new Error('NASA APOD service returned an unexpected response.');
     }
     return data as APOD;
