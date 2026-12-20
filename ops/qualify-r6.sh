@@ -5,7 +5,7 @@ set -Eeuo pipefail
 # No API bootstrap, PostgreSQL, Caddy, R5 service, or database access.
 readonly SOURCE='/tmp/astrocapture-r6'
 readonly APP_SHA='8b7edd13b95eec86724cdc25064b8d5eec95138b'
-readonly OPERATOR_SHA='631aa29cc7230e4de819b69175e7483d57db3338'
+readonly OPERATOR_SHA='02f538ce881a51b0355c79da1c7f369e33c1cc68'
 readonly DEST='/opt/astrocapture/qualification-r6'
 readonly SERVICE='astrocapture'
 readonly PY='/opt/astrocapture/venv/bin/python'
