@@ -43,6 +43,40 @@ const auth = async (c: any, next: any) => {
 };
 
 // =====================
+// NASA APOD (server-side proxy; NASA_API_KEY must stay server-only)
+// =====================
+app.get('/api/nasa/apod', async (c) => {
+  const date = c.req.query('date');
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    return c.json({ error: 'A valid date (YYYY-MM-DD) is required.' }, 400);
+  }
+  const apiKey = process.env.NASA_API_KEY || 'DEMO_KEY';
+  const upstream = new URL('https://api.nasa.gov/planetary/apod');
+  upstream.searchParams.set('api_key', apiKey);
+  upstream.searchParams.set('date', date);
+  try {
+    const response = await fetch(upstream, { signal: AbortSignal.timeout(10000) });
+    let payload: unknown;
+    try { payload = await response.json(); } catch {
+      return c.json({ error: 'NASA APOD returned invalid JSON.' }, 502);
+    }
+    if (!response.ok) {
+      console.error(`[APOD] NASA upstream returned HTTP ${response.status}`);
+      return c.json({ error: response.status === 429 ? 'NASA APOD rate limit exceeded.' : 'NASA APOD is temporarily unavailable.' }, 502);
+    }
+    if (!payload || typeof payload !== 'object') return c.json({ error: 'NASA APOD returned unexpected data.' }, 502);
+    const data = payload as Record<string, unknown>;
+    if (typeof data.date !== 'string' || typeof data.title !== 'string' ||
+        typeof data.explanation !== 'string' || (data.media_type !== 'image' && data.media_type !== 'video') ||
+        typeof data.url !== 'string') return c.json({ error: 'NASA APOD returned unexpected data.' }, 502);
+    return c.json(data);
+  } catch (error) {
+    console.error('[APOD] NASA upstream request failed:', error instanceof Error ? error.message : 'unknown error');
+    return c.json({ error: 'NASA APOD is temporarily unavailable.' }, 502);
+  }
+});
+
+// =====================
 // AUTH
 // =====================
 
