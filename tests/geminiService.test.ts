@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { generateGearSpecs, generateObjectDescription } from '../services/geminiService';
+import { generateGearSpecs } from '../services/geminiService';
 
-describe('AI optional service', () => {
-  afterEach(() => { delete process.env.API_KEY; delete process.env.GEMINI_API_KEY; vi.resetModules(); });
-  it('does not initialize the SDK and returns a fallback when no key is configured', async () => {
-    delete process.env.API_KEY; delete process.env.GEMINI_API_KEY;
-    const { generateGearSpecs: gear, generateObjectDescription: describeObject } = await import('../services/geminiService');
-    expect(await gear('Telescope')).toMatch(/unavailable/i);
-    expect(await describeObject('M31')).toMatch(/unavailable/i);
+describe('server-side Gear Specs client', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('sends the gear name to the backend without credentials', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ specs: 'Aperture: 80 mm' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(generateGearSpecs('Telescope')).resolves.toBe('Aperture: 80 mm');
+    expect(fetch).toHaveBeenCalledWith('/api/ai/gear-specs', expect.objectContaining({ method: 'POST', body: JSON.stringify({ gearName: 'Telescope' }) }));
+  });
+  it('surfaces an unavailable backend cleanly', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'AI service is not configured.' }), { status: 503 })));
+    await expect(generateGearSpecs('Telescope')).rejects.toThrow('not configured');
   });
 });
