@@ -1,0 +1,14 @@
+astrocapture.org, www.astrocapture.org {
+    encode zstd gzip
+    handle /api/* {
+        reverse_proxy 127.0.0.1:3002
+    }
+    handle /uploads/* {
+        reverse_proxy 127.0.0.1:3002
+    }
+    handle {
+        root * /opt/astrocapture/frontend
+        try_files {path} /index.html
+        file_server
+    }
+}

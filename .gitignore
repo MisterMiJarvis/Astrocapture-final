@@ -16,6 +16,8 @@ dist-ssr
 api/node_modules
 api/dist
 data/
+!src/data/
+!src/data/
 *.db
 
 # Environment

@@ -1,0 +1,9 @@
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+jplephem==2.24
+numpy==2.5.5
+requests==2.34.2
+sgp4==2.27
+skyfield==1.55
+urllib3==2.8.1

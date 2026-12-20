@@ -1,22 +1,12 @@
 import pg from 'pg';
-import { readFileSync } from 'fs';
-
-// Read PostgreSQL password from secrets
-function getPassword(): string {
-  try {
-    const secrets = JSON.parse(readFileSync('/home/ubuntu/.openclaw/workspace/.secrets/postgresql.json', 'utf-8'));
-    return secrets.password;
-  } catch {
-    return process.env.PG_PASSWORD || '';
-  }
-}
+// Credentials are provided by the systemd EnvironmentFile, never read from a workspace file.
 
 const poolConfig = {
   host: process.env.PG_HOST || '127.0.0.1',
   port: parseInt(process.env.PG_PORT || '5432'),
   database: process.env.PG_DB || 'haldb',
   user: process.env.PG_USER || 'hal',
-  password: getPassword(),
+  password: process.env.PG_PASSWORD || '',
   max: 10,
   idleTimeoutMillis: 0,
   connectionTimeoutMillis: 5000,
