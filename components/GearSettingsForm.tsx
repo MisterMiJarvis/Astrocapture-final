@@ -3,7 +3,6 @@ import { EquipmentItem } from '../types';
 import { Button, Input, TextArea, ImageUploader, DraggableListItem, Select } from './Shared';
 import { Plus, Trash2, Save, GripVertical, Sparkles } from 'lucide-react';
 import { uploadFile } from '../services/api';
-import { generateGearSpecs } from '../services/geminiService';
 
 interface GearSettingsFormProps {
   initialData: EquipmentItem[];
@@ -58,8 +57,7 @@ const GearSettingsForm: React.FC<GearSettingsFormProps> = ({ initialData, onSave
 
     setGeneratingSpecsId(id);
     try {
-      const specs = await generateGearSpecs(name);
-      handleChange(id, 'specs', specs);
+      throw new Error('Gear Reviews have been retired. Existing gear data remains preserved.');
     } catch (error) {
       console.error("Error generating specs:", error);
       alert("Failed to generate specs.");

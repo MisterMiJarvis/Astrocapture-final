@@ -10,7 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@google/genai": "^2.10.0",
     "lucide-react": "^0.554.0",
     "motion": "^12.34.3",
     "protobufjs": "^7.6.4",

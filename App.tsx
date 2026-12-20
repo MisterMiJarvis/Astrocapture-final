@@ -30,8 +30,6 @@ import { fetchAstronomyData } from './services/astronomyApiService';
 import { mapAstronomyData } from './services/astronomyDataMapper';
 import { mapAndFilterImagingWindow, mapNightlyForecast } from './services/weatherDataMapper';
 // Lazy load heavy views
-const GearReviewsView = React.lazy(() => import('./components/GearReviewsView'));
-const GearSettingsForm = React.lazy(() => import('./components/GearSettingsForm'));
 const EquipmentTrackerForm = React.lazy(() => import('./components/EquipmentTrackerForm'));
 const LazyLoginView = React.lazy(() => import('./components/LoginView'));
 const NightlyForecastView = React.lazy(() => import('./components/NightlyForecastView'));
@@ -521,21 +519,7 @@ const App = () => {
   const selectedProcessingPost = processingPosts.find(p => p.id === selectedProcessingPostId);
   const selectedProcessingLog = processingLogs.find(log => log.parentImageId === selectedPostId);
 
-  const allProcessingPosts = React.useMemo(() => {
-    const gearPosts: ProcessingPost[] = gearItems.map(item => ({
-      id: `gear-${item.id}`,
-      title: item.name,
-      description: item.description,
-      tags: ['gear', item.category.toLowerCase()],
-      captureDate: new Date().toISOString().split('T')[0],
-      postType: 'gear-review',
-      gearReviewData: item,
-      showBeforeOnWall: false,
-      showAfterOnWall: false,
-      showFeaturedOnWall: false,
-    }));
-    return [...processingPosts, ...gearPosts];
-  }, [processingPosts, gearItems]);
+  const allProcessingPosts = processingPosts;
 
   if (showDevError) return <DeveloperError />;
 
@@ -584,7 +568,6 @@ const App = () => {
         {view === ViewState.PROCESSING_POST_DETAIL && <ProcessingPostDetailView post={selectedProcessingPost} onBack={handleBackToProcessing} onSelectTag={(tag) => { setSelectedTag(tag); setView(ViewState.POST_PROCESSING); }} onOpenLightbox={openLightbox} />}
         {view === ViewState.IMAGE_OF_THE_DAY && <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8"><ImageOfTheDayView /></div>}
         {view === ViewState.WALL_OF_IMAGES && <ImageWallView posts={posts} processingPosts={processingPosts} onOpenLightbox={openLightbox} />}
-        {view === ViewState.GEAR_REVIEWS && <React.Suspense fallback={<div className="text-center py-20 text-text-secondary">Loading...</div>}><GearReviewsView items={gearItems} /></React.Suspense>}
         {view === ViewState.ABOUT && <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8"><AboutView config={aboutConfig} /></div>}
         {view === ViewState.ASTRO_INDEX && <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8"><AstroIndexView initialLocation={locationSource} onLocationChange={(src) => setLocationSource(src as any)} /></div>}
         {view === ViewState.NOVA_LOG_ANALYZER && <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8"><React.Suspense fallback={<div className="text-center py-20 text-text-secondary">Loading...</div>}><PHD2Analysis /></React.Suspense></div>}
@@ -1571,44 +1554,7 @@ const PanelButton: React.FC<{ panel: AdminPanel, icon: React.ReactNode, children
   </button>
 );
 
-  const [isSavingGear, setIsSavingGear] = React.useState(false);
   const [isSavingEquipment, setIsSavingEquipment] = React.useState(false);
-
-  const handleSaveGear = async (items: EquipmentItem[]) => {
-      setIsSavingGear(true);
-      try {
-        const auth = getAuthInstance();
-        if (!auth?.currentUser) {
-            throw new Error("You must be logged in to save changes.");
-        }
-
-        const currentItems = props.gearItems || [];
-        const newItemsList = items || [];
-
-        // 1. Get current IDs from props to know what to delete
-        const currentIds = new Set(currentItems.map(i => i.id));
-        const newIds = new Set(newItemsList.map(i => i.id));
-
-        // Delete removed items
-        for (const item of currentItems) {
-            if (!newIds.has(item.id)) {
-                await deleteCollectionItem('gear', item.id);
-            }
-        }
-
-        // Save/Update items
-        for (const item of newItemsList) {
-            await saveCollectionItem('gear', item.id, item);
-        }
-
-        alert('Gear settings saved successfully!');
-      } catch (error: any) {
-        console.error("Error saving gear:", error);
-        alert(`Failed to save gear: ${error.message}`);
-      } finally {
-        setIsSavingGear(false);
-      }
-  };
 
   const handleSaveEquipment = async (items: AstroEquipment[]) => {
       setIsSavingEquipment(true);
@@ -1647,7 +1593,6 @@ const PanelButton: React.FC<{ panel: AdminPanel, icon: React.ReactNode, children
         <div className="space-y-2">
           <PanelButton panel="gallery" icon={<LayoutDashboard size={18} />}>Gallery</PanelButton>
           <PanelButton panel="articles" icon={<Newspaper size={18} />}>Articles & Tutorials</PanelButton>
-          <PanelButton panel="gear" icon={<Wrench size={18} />}>Gear Reviews</PanelButton>
           <PanelButton panel="equipment" icon={<Radio size={18} />}>My Equipment</PanelButton>
           <PanelButton panel="users" icon={<Users size={18} />}>Users</PanelButton>
         </div>
@@ -1676,15 +1621,6 @@ const PanelButton: React.FC<{ panel: AdminPanel, icon: React.ReactNode, children
         {activePanel === 'gallery' && <AdminGalleryPanel posts={props.posts} />}
         {activePanel === 'articles' && <AdminProcessingPanel posts={props.processingPosts} />}
         {activePanel === 'imageWall' && <AdminImageWallPanel posts={props.posts} processingPosts={props.processingPosts} />}
-        {activePanel === 'gear' && (
-            <React.Suspense fallback={<div className="text-center py-20 text-text-secondary">Loading...</div>}>
-            <GearSettingsForm
-                initialData={props.gearItems}
-                onSave={handleSaveGear}
-                isSaving={isSavingGear}
-            />
-            </React.Suspense>
-        )}
         {activePanel === 'equipment' && (
             <React.Suspense fallback={<div className="text-center py-20 text-text-secondary">Loading...</div>}>
             <EquipmentTrackerForm
@@ -1704,7 +1640,7 @@ const PanelButton: React.FC<{ panel: AdminPanel, icon: React.ReactNode, children
             <VisitorStats />
             </React.Suspense>
         )}
-        {activePanel !== 'gallery' && activePanel !== 'articles' && activePanel !== 'imageWall' && activePanel !== 'gear' && activePanel !== 'equipment' && activePanel !== 'users' && activePanel !== 'analytics' && (
+        {activePanel !== 'gallery' && activePanel !== 'articles' && activePanel !== 'imageWall' && activePanel !== 'equipment' && activePanel !== 'users' && activePanel !== 'analytics' && (
           <AdminSettingsPanel
             key={activePanel}
             activeSection={activePanel}

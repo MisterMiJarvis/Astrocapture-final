@@ -4,7 +4,6 @@ import { cors } from 'hono/cors';
 import { serve } from '@hono/node-server';
 import { Jwt } from 'hono/utils/jwt';
 import bcrypt from 'bcryptjs';
-import { GoogleGenAI } from '@google/genai';
 import { mkdirSync, existsSync, writeFileSync, readFileSync, statSync, createReadStream, unlinkSync } from 'fs';
 import { join, extname, basename, resolve, sep } from 'path';
 import db from './db.js';
@@ -116,27 +115,6 @@ app.get('/api/astronomy', async (c) => {
   } catch (error) {
     console.error('[Astronomy] Upstream request failed:', error instanceof Error ? error.message : 'unknown error');
     return c.json({ error: 'Astronomy data service is temporarily unavailable.' }, 502);
-  }
-});
-
-// Gemini Gear Specs; credential is read only by the API process.
-let geminiClient: GoogleGenAI | null = null;
-app.post('/api/ai/gear-specs', async (c) => {
-  const body = await c.req.json().catch(() => null) as { gearName?: unknown } | null;
-  if (typeof body?.gearName !== 'string' || !body.gearName.trim() || body.gearName.length > 200)
-    return c.json({ error: 'gearName must be a non-empty string (max 200 characters).' }, 400);
-  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
-  if (!apiKey) return c.json({ error: 'AI service is not configured.' }, 503);
-  try {
-    geminiClient ??= new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1alpha' } });
-    const result = await geminiClient.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: `Act as an expert astrophotographer and equipment reviewer. List the key technical specifications and features for: ${body.gearName.trim()}. Use a concise list of bullet points or short sentences, under 150 words.`,
-    });
-    return c.json({ specs: result.text || 'No specs generated.' });
-  } catch (error) {
-    console.error('[Gemini] Gear specs request failed:', error instanceof Error ? error.message : 'unknown error');
-    return c.json({ error: 'AI service is temporarily unavailable.' }, 502);
   }
 });
 
