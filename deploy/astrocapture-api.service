@@ -1,0 +1,34 @@
+[Unit]
+Description=AstroCapture API
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=astrocapture
+Group=astrocapture
+WorkingDirectory=/opt/astrocapture/current
+EnvironmentFile=/etc/astrocapture/astrocapture.env
+Environment=APP_ROOT=/opt/astrocapture/current
+Environment=PG_DB=astrocapture
+Environment=PG_HOST=127.0.0.1
+Environment=PG_PORT=5432
+Environment=PYTHON_BIN=/opt/astrocapture/venv/bin/python
+Environment=UPLOAD_DIR=/srv/astrocapture/uploads
+Environment=PORT=3002
+ExecStart=/usr/bin/node /opt/astrocapture/current/api/dist/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/astrocapture/uploads
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

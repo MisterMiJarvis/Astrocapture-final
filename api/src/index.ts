@@ -16,7 +16,9 @@ if (!JWT_SECRET || JWT_SECRET === 'astrocapture-secret-change-in-prod') {
   process.exit(1);
 }
 const PORT = parseInt(process.env.PORT || '3002');
-const UPLOAD_DIR = process.env.UPLOAD_DIR || join(process.cwd(), '..', 'public', 'uploads');
+const APP_ROOT = process.env.APP_ROOT || process.cwd();
+const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
+const UPLOAD_DIR = process.env.UPLOAD_DIR || '/srv/astrocapture/uploads';
 
 if (!existsSync(UPLOAD_DIR)) mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -243,8 +245,8 @@ function callTelescopiusProxy(endpoint: string, params: Record<string, string> =
     const paramsJson = JSON.stringify(params);
     // execFileSync: no shell → no OS command injection
     const result = execFileSync(
-      'python3',
-      ['/home/ubuntu/astrocapture/api/src/telescopius_proxy.py', endpoint, paramsJson],
+      PYTHON_BIN,
+      [join(APP_ROOT, 'api', 'src', 'telescopius_proxy.py'), endpoint, paramsJson],
       { encoding: 'utf-8', timeout: 35000 }
     );
     return JSON.parse(result);
@@ -1996,111 +1998,8 @@ app.get('/api/seed/status', async (c) => {
 // =====================
 
 
-app.get('/api/ask-hal', async (c) => {
-  const question = c.req.query('q');
-  if (!question || question.trim().length < 3) {
-    return c.json({ error: 'Question required (min 3 chars)' }, 400);
-  }
-
-  try {
-    // Step 1: Retrieve relevant chunks using the skill
-    const scriptPath = '/home/ubuntu/.openclaw/workspace/skills/astrophotography/scripts/query_smart.py';
-    // execFileSync with args array: no shell → no OS command injection via question
-    const result = execFileSync(
-      'python3',
-      [scriptPath, question],
-      { encoding: 'utf-8', timeout: 30000, maxBuffer: 1024 * 1024 }
-    );
-
-    // Parse passages
-    const lines = result.split('\n');
-    const passages: Array<{ book: string; text: string; similarity: number }> = [];
-    let currentBook = '';
-    let currentText = '';
-    let currentSim = 0;
-    let inTextBlock = false;
-
-    for (const line of lines) {
-      if (line.startsWith('--- Result')) {
-        if (currentBook && currentText && currentText.length > 100) {
-          passages.push({ book: currentBook, text: currentText.trim(), similarity: currentSim });
-        }
-        currentBook = '';
-        currentText = '';
-        currentSim = 0;
-        inTextBlock = false;
-      } else if (line.includes('score:') || line.includes('similarity:')) {
-        const simMatch = line.match(/(?:score|similarity):\s*([\d.]+)/);
-        if (simMatch) currentSim = parseFloat(simMatch[1]);
-      } else if (line.startsWith('📖 ')) {
-        currentBook = line.replace('📖 ', '').trim();
-      } else if (line.startsWith('📝 ')) {
-        currentText = line.replace('📝 ', '').trim();
-        inTextBlock = true;
-      } else if (inTextBlock && line.trim() && !line.startsWith('---') && !line.startsWith('📖') && !line.startsWith('🔍') && !line.startsWith('📊')) {
-        currentText += '\n' + line.trim();
-      } else if (line.startsWith('---') || line.startsWith('📖') || line.startsWith('🔍') || line.startsWith('📊')) {
-        inTextBlock = false;
-      }
-    }
-    if (currentBook && currentText && currentText.length > 100) {
-      passages.push({ book: currentBook, text: currentText.trim(), similarity: currentSim });
-    }
-
-    passages.sort((a, b) => b.similarity - a.similarity);
-    const topPassages = passages.slice(0, 3); // Reduce to top 3 to save context space
-
-    // Step 2: Build context for LLM synthesis (limit each passage to 500 chars)
-    let contextText = '';
-    topPassages.forEach((p, i) => {
-      const truncatedText = p.text.slice(0, 500);
-      contextText += `\n[PASSAGE ${i + 1}] Source: ${p.book}\n${truncatedText}\n`;
-    });
-
-    // Step 3: Call LLM for structured synthesis
-    const systemPrompt = `You are an expert astrophotography assistant. You answer ONLY from the provided passages below (extracts from books by Thierry Legault, Chris Woodhouse and Ian Morison). You must NOT invent information.\n\nStructure your response exactly as follows:\n1. 🎨 General Method (technique name + description)\n2. 📋 Detailed Steps (numbered list)\n3. 💡 Pro Tip (practical advice)\n4. 📚 Sources (books used)\n\nCite authors in parentheses. Be complete and precise. ALWAYS answer in English.`;
-
-    const userPrompt = `QUESTION: ${question}\n\nRELEVANT PASSAGES:\n${contextText}\n\nGive a COMPLETE and STRUCTURED response. Do not truncate. Explain all methods mentioned in the passages. Cite authors systematically. ALWAYS answer in English.`;
-
-    const llmResponse = await fetch('http://localhost:11434/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'glm-5.1:cloud',
-        system: systemPrompt,
-        prompt: userPrompt,
-        stream: false,
-        options: { temperature: 0.3, num_predict: 3000, num_ctx: 8192 }
-      })
-    });
-
-    const llmData = await llmResponse.json();
-    const synthesizedAnswer = llmData.response || llmData.text || 'Désolé, je n\'ai pas pu synthétiser une réponse.';
-
-    const books = [...new Set(topPassages.map(p => p.book))];
-
-    return c.json({
-      question: question.trim(),
-      answer: synthesizedAnswer,
-      sources: topPassages.map(p => `${p.book}: ${p.text.slice(0, 200)}...`),
-      books: books,
-      book: books[0] || 'Unknown',
-      confidence: topPassages.length > 0 ? topPassages[0].similarity : 0,
-      timestamp: new Date().toISOString()
-    });
-  } catch (error: any) {
-    console.error('[Ask Hal] Error:', error.message);
-    return c.json({
-      question: question.trim(),
-      answer: 'Désolé, une erreur est survenue lors de la synthèse de la réponse.',
-      sources: [],
-      books: [],
-      book: null,
-      confidence: 0,
-      error: error.message,
-      timestamp: new Date().toISOString()
-    }, 500);
-  }
+app.get('/api/ask-hal', (c) => {
+  return c.json({ error: 'Ask HAL temporarily unavailable during recovery' }, 503);
 });
 
 // =====================
@@ -3139,46 +3038,7 @@ app.get('/api/analytics/timeline', auth, async (c) => {
 // PHD2 LOG ANALYSIS
 // =====================
 
-// DB table for saved PHD2 sessions
-async function initPhd2Table() {
-  await db.exec(`
-    CREATE TABLE IF NOT EXISTS phd2_sessions (
-      id TEXT PRIMARY KEY,
-      filename TEXT NOT NULL DEFAULT '',
-      session_index INTEGER NOT NULL DEFAULT 0,
-      start_time TEXT NOT NULL DEFAULT '',
-      end_time TEXT NOT NULL DEFAULT '',
-      duration_seconds REAL NOT NULL DEFAULT 0,
-      camera TEXT NOT NULL DEFAULT '',
-      exposure_ms REAL NOT NULL DEFAULT 0,
-      focal_length_mm REAL NOT NULL DEFAULT 0,
-      pixel_scale REAL NOT NULL DEFAULT 0,
-      mount TEXT NOT NULL DEFAULT '',
-      frame_count INTEGER NOT NULL DEFAULT 0,
-      rms_total_arcsec REAL NOT NULL DEFAULT 0,
-      rms_ra_arcsec REAL NOT NULL DEFAULT 0,
-      rms_dec_arcsec REAL NOT NULL DEFAULT 0,
-      peak_ra_arcsec REAL NOT NULL DEFAULT 0,
-      peak_dec_arcsec REAL NOT NULL DEFAULT 0,
-      mean_snr REAL NOT NULL DEFAULT 0,
-      mean_star_mass REAL NOT NULL DEFAULT 0,
-      dither_count INTEGER NOT NULL DEFAULT 0,
-      star_lost_count INTEGER NOT NULL DEFAULT 0,
-      settling_failed_count INTEGER NOT NULL DEFAULT 0,
-      raw_log TEXT NOT NULL DEFAULT '',
-      analysis_json TEXT NOT NULL DEFAULT '',
-      project_id TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT NOW()
-    );
-  `);
-  // Migration: add project_id column if it doesn't exist
-  try {
-    await db.exec('ALTER TABLE phd2_sessions ADD COLUMN project_id TEXT');
-  } catch {}
-  // Index for project queries
-  await db.exec('CREATE INDEX IF NOT EXISTS idx_phd2_sessions_project ON phd2_sessions(project_id)');
-}
-initPhd2Table().catch(console.error);
+// Schema is provisioned offline; runtime must not execute DDL.
 
 // Save PHD2 sessions
 app.post('/api/phd2/sessions', async (c) => {
@@ -3481,14 +3341,14 @@ app.post('/api/phd2/analyze', async (c) => {
     }
 
     const { execFileSync } = await import('child_process');
-    const scriptPath = join(process.cwd(), '..', 'skills', 'phd2-analysis', 'phd2_parser.py');
+    const scriptPath = join(APP_ROOT, 'skills', 'phd2-analysis', 'phd2_parser.py');
     
     // Write content to temp file to avoid shell escaping issues
-    const tmpFile = join(process.cwd(), 'tmp_phd2_log_' + Date.now() + '.txt');
+    const tmpFile = join(UPLOAD_DIR, 'tmp_phd2_log_' + Date.now() + '.txt');
     writeFileSync(tmpFile, content, 'utf-8');
     
     try {
-      const result = execFileSync('python3', [scriptPath, tmpFile], {
+      const result = execFileSync(PYTHON_BIN, [scriptPath, tmpFile], {
         maxBuffer: 50 * 1024 * 1024,
         timeout: 30000,
         encoding: 'utf-8',
@@ -3604,7 +3464,7 @@ app.post('/api/apls/moon-ephemeris', async (c) => {
       return c.json({ error: 'target_ra_hours and target_dec_degs required' }, 400);
     }
     
-    const scriptPath = join(process.cwd(), 'scripts', 'moon_ephemeris.py');
+    const scriptPath = join(APP_ROOT, 'api', 'scripts', 'moon_ephemeris.py');
     const input = JSON.stringify({
       target_ra_hours, target_dec_degs,
       year: year || new Date().getFullYear(),
@@ -3616,7 +3476,7 @@ app.post('/api/apls/moon-ephemeris', async (c) => {
     });
     
     const result = await new Promise<string>((resolve, reject) => {
-      const proc = execFile('python3', [scriptPath], {
+      const proc = execFile(PYTHON_BIN, [scriptPath], {
         timeout: 10000,
         maxBuffer: 1024 * 1024,
       }, (err, stdout, stderr) => {
@@ -3649,7 +3509,7 @@ app.post('/api/apls/targets/visibility-timeline', async (c) => {
       return c.json({ error: 'target_ra_hours and target_dec_degs required' }, 400);
     }
     
-    const scriptPath = join(process.cwd(), 'scripts', 'visibility_timeline.py');
+    const scriptPath = join(APP_ROOT, 'api', 'scripts', 'visibility_timeline.py');
     const input = JSON.stringify({
       target_ra_hours, target_dec_degs,
       year: year || new Date().getFullYear(),
@@ -3661,7 +3521,7 @@ app.post('/api/apls/targets/visibility-timeline', async (c) => {
     });
     
     const result = await new Promise<string>((resolve, reject) => {
-      const proc = execFile('python3', [scriptPath], {
+      const proc = execFile(PYTHON_BIN, [scriptPath], {
         timeout: 15000,
         maxBuffer: 1024 * 1024,
       }, (err, stdout, stderr) => {
@@ -3712,18 +3572,13 @@ app.post('/api/rag-query', async (c) => {
 
 // =====================
 
-// Initialize PostgreSQL schema then start server
-db.initSchema().then(() => {
-  const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' });
-  // Increase timeouts for large file uploads (FITS/XISF can be 300MB+)
-  if ('timeout' in server) {
-    (server as any).timeout = 600000; // 10 minutes
-    (server as any).keepAliveTimeout = 600000; // 10 minutes
-    (server as any).requestTimeout = 600000; // 10 minutes (Node 18+)
-    (server as any).headersTimeout = 600000; // 10 minutes (Node 18+)
-  }
-  console.log(`🚀 AstroCapture API running on port ${PORT}`);
-}).catch(err => {
-  console.error('Failed to initialize database:', err);
-  process.exit(1);
-});
+// Schema is provisioned offline; the runtime DB role has no DDL privileges.
+const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' });
+// Increase timeouts for large file uploads (FITS/XISF can be 300MB+)
+if ('timeout' in server) {
+  (server as any).timeout = 600000;
+  (server as any).keepAliveTimeout = 600000;
+  (server as any).requestTimeout = 600000;
+  (server as any).headersTimeout = 600000;
+}
+console.log(`🚀 AstroCapture API running on port ${PORT}`);
