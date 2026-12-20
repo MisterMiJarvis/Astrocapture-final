@@ -21,10 +21,11 @@ git -C "$SOURCE" cat-file -e "$APP_SHA^{commit}" 2>/dev/null || { echo 'FAIL: ap
 # Create a protected root-owned local candidate from the existing local checkout.
 # Idempotent only when an existing candidate has exactly the same application SHA.
 if [[ -e "$DEST" ]]; then
-  [[ -d "$DEST/.git" && "$(git -C "$DEST" rev-parse HEAD)" == "$APP_SHA" ]] || { echo 'FAIL: destination exists and is not the expected application revision; inspect manually.' >&2; exit 1; }
+  [[ -f "$DEST/.r6-application-revision" && "$(cat "$DEST/.r6-application-revision")" == "$APP_SHA" ]] || { echo 'FAIL: destination exists and is not the expected application revision; inspect manually.' >&2; exit 1; }
 else
   install -d -o root -g root -m 0750 "$DEST"
   git -C "$SOURCE" archive "$APP_SHA" | tar -x -C "$DEST"
+  printf '%s\n' "$APP_SHA" > "$DEST/.r6-application-revision"
   chown -R root:root "$DEST"
   chmod -R go-w "$DEST"
 fi
