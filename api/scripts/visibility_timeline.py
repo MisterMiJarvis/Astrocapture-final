@@ -44,7 +44,9 @@ from skyfield.api import load, load_file, Topos, Star
 
 # Cache the timescale and ephemeris globally
 _ts = load.timescale()
-_eph_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'de421.bsp')
+_eph_path = os.environ.get('SKYFIELD_EPHEMERIS_PATH') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'de421.bsp')
+if not os.path.isfile(_eph_path):
+    raise FileNotFoundError(f'Skyfield ephemeris not found: {_eph_path}; set SKYFIELD_EPHEMERIS_PATH to a readable de421.bsp')
 _eph = load_file(_eph_path)
 _earth = _eph['earth']
 _moon = _eph['moon']

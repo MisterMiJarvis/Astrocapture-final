@@ -49,7 +49,7 @@ const auth = async (c: any, next: any) => {
 // =====================
 app.get('/api/nasa/apod', async (c) => {
   const date = c.req.query('date');
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
     return c.json({ error: 'A valid date (YYYY-MM-DD) is required.' }, 400);
   }
   const apiKey = process.env.NASA_API_KEY || 'DEMO_KEY';
@@ -75,6 +75,38 @@ app.get('/api/nasa/apod', async (c) => {
   } catch (error) {
     console.error('[APOD] NASA upstream request failed:', error instanceof Error ? error.message : 'unknown error');
     return c.json({ error: 'NASA APOD is temporarily unavailable.' }, 502);
+  }
+});
+
+// Astronomy data proxy; the IPGeolocation credential stays on the server.
+app.get('/api/astronomy', async (c) => {
+  const lat = Number(c.req.query('lat'));
+  const lon = Number(c.req.query('lon'));
+  const date = c.req.query('date') || '';
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    return c.json({ error: 'Valid lat, lon and date (YYYY-MM-DD) are required.' }, 400);
+  }
+  const apiKey = process.env.IPGEOLOCATION_API_KEY;
+  if (!apiKey) return c.json({ error: 'Astronomy data service is not configured.' }, 503);
+  const upstream = new URL('https://api.ipgeolocation.io/v2/astronomy');
+  upstream.searchParams.set('apiKey', apiKey);
+  upstream.searchParams.set('lat', String(lat));
+  upstream.searchParams.set('long', String(lon));
+  upstream.searchParams.set('date', date);
+  try {
+    const response = await fetch(upstream, { signal: AbortSignal.timeout(10000) });
+    const payload = await response.json();
+    if (!response.ok) {
+      console.error(`[Astronomy] Upstream returned HTTP ${response.status}`);
+      return c.json({ error: 'Astronomy data service is temporarily unavailable.' }, 502);
+    }
+    if (!payload || typeof payload !== 'object' || !('astronomy' in payload))
+      return c.json({ error: 'Astronomy service returned unexpected data.' }, 502);
+    return c.json(payload);
+  } catch (error) {
+    console.error('[Astronomy] Upstream request failed:', error instanceof Error ? error.message : 'unknown error');
+    return c.json({ error: 'Astronomy data service is temporarily unavailable.' }, 502);
   }
 });
 

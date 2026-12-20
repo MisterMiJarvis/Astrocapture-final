@@ -14,6 +14,7 @@ Environment=PG_DB=astrocapture
 Environment=PG_HOST=127.0.0.1
 Environment=PG_PORT=5432
 Environment=PYTHON_BIN=/opt/astrocapture/venv/bin/python
+Environment=SKYFIELD_EPHEMERIS_PATH=/opt/astrocapture/shared/de421.bsp
 Environment=UPLOAD_DIR=/srv/astrocapture/uploads
 Environment=PORT=3002
 ExecStart=/usr/bin/node /opt/astrocapture/current/api/dist/index.js

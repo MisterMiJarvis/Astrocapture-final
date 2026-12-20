@@ -1,11 +1,18 @@
 
 import { GoogleGenAI } from "@google/genai";
 
-// Initialize the Gemini AI client
-// The API key is guaranteed to be in process.env.API_KEY per environment setup
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY, httpOptions: { apiVersion: 'v1alpha' } });
+// Lazy initialization keeps non-AI features usable when the optional service is unconfigured.
+let ai: GoogleGenAI | null = null;
+const getAI = (): GoogleGenAI | null => {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+  if (!apiKey) return null;
+  ai ??= new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1alpha' } });
+  return ai;
+};
 
 export const generateObjectDescription = async (objectName: string): Promise<string> => {
+  const client = getAI();
+  if (!client) return "AI service is unavailable because no API key is configured.";
   try {
     // FIX: Updated model to gemini-3-flash-preview for better performance on basic text tasks per guidelines.
     const model = 'gemini-3-flash-preview';
@@ -16,7 +23,7 @@ export const generateObjectDescription = async (objectName: string): Promise<str
       Keep it under 150 words.
     `;
 
-    const response = await ai.models.generateContent({
+    const response = await client.models.generateContent({
       model: model,
       contents: prompt,
     });
@@ -34,6 +41,8 @@ export const generateArticleContent = async (
   tone: string,
   length: string
 ): Promise<string> => {
+  const client = getAI();
+  if (!client) throw new Error("AI service is unavailable because no API key is configured.");
   try {
     const model = 'gemini-3-flash-preview';
 
@@ -52,7 +61,7 @@ export const generateArticleContent = async (
       Do not include <!DOCTYPE html>, <html>, or <body> tags. Just return the content that would go inside a <div>.
     `;
 
-    const response = await ai.models.generateContent({
+    const response = await client.models.generateContent({
       model,
       contents: prompt,
     });
@@ -65,6 +74,8 @@ export const generateArticleContent = async (
 };
 
 export const generateGearSpecs = async (gearName: string): Promise<string> => {
+  const client = getAI();
+  if (!client) return "AI service is unavailable because no API key is configured.";
   try {
     const model = 'gemini-3-flash-preview';
     const prompt = `
@@ -75,7 +86,7 @@ export const generateGearSpecs = async (gearName: string): Promise<string> => {
       Keep it under 150 words.
     `;
 
-    const response = await ai.models.generateContent({
+    const response = await client.models.generateContent({
       model: model,
       contents: prompt,
     });

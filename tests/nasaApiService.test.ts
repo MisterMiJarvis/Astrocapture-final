@@ -16,6 +16,10 @@ describe('fetchImageOfTheDay', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 200 })));
     await expect(fetchImageOfTheDay(new Date())).rejects.toThrow('unexpected response');
   });
+  it('reports a clean external-service outage', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+    await expect(fetchImageOfTheDay(new Date('2026-12-20T12:00:00Z'))).rejects.toThrow('temporarily unavailable');
+  });
   it('rejects invalid dates before making a request', async () => {
     const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
     await expect(fetchImageOfTheDay(new Date('invalid'))).rejects.toThrow('Invalid APOD date');

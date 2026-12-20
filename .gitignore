@@ -48,3 +48,6 @@ api/cache/telescopius/
 
 # Sorties du scanner de securite Strix
 strix_runs/
+# Local candidate bundle
+R6-*.tar.gz
+R6-*.sha256

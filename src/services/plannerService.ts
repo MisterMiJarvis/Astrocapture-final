@@ -703,35 +703,21 @@ export async function fetchPlannerAstronomy(
   lon: number,
   date: Date,
 ): Promise<MappedAstronomyData | null> {
-  const formatDate = (d: Date) => d.toISOString().split('T')[0];
-  const apiKey = '67c92973fb3d47a1a3878de288cbe404';
-  const params = new URLSearchParams({
-    apiKey,
-    lat: lat.toString(),
-    long: lon.toString(),
-    date: formatDate(date),
-  });
-
   try {
-    const res = await fetch(`https://api.ipgeolocation.io/v2/astronomy?${params.toString()}`);
+    const params = new URLSearchParams({ lat: String(lat), lon: String(lon), date: date.toISOString().slice(0, 10) });
+    const res = await fetch(`/api/astronomy?${params}`);
     if (!res.ok) return null;
     const data = await res.json();
     const astro = data.astronomy;
     if (!astro) return null;
-
     return {
-      sunrise: astro.sunrise || '',
-      sunset: astro.sunset || '',
-      moonrise: astro.moonrise || '',
-      moonset: astro.moonset || '',
+      sunrise: astro.sunrise || '', sunset: astro.sunset || '', moonrise: astro.moonrise || '', moonset: astro.moonset || '',
       moonPhase: (astro.moon_phase || '').replace(/_/g, ' '),
       moonIllumination: String(Math.abs(Math.round(parseFloat(astro.moon_illumination_percentage) || 0))),
       fullNightBegins: astro.evening?.astronomical_twilight_end || '',
       fullNightEnds: astro.morning?.astronomical_twilight_begin || '',
     };
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 function addHoursLocal(isoTime: string, hours: number): string {

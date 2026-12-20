@@ -1,7 +1,6 @@
 import { AstronomyData } from '../types';
 
-const API_KEY = process.env.IPGEOLOCATION_API_KEY || '';
-const API_BASE_URL = 'https://api.ipgeolocation.io/v2/astronomy';
+const API_URL = '/api/astronomy';
 
 // Helper to format date as YYYY-MM-DD
 const formatDateForApi = (date: Date): string => {
@@ -9,14 +8,8 @@ const formatDateForApi = (date: Date): string => {
 };
 
 export const fetchAstronomyData = async (latitude: number, longitude: number, date: Date): Promise<AstronomyData> => {
-    const params = {
-        apiKey: API_KEY,
-        lat: latitude.toString(),
-        long: longitude.toString(),
-        date: formatDateForApi(date),
-    };
-
-    const url = `${API_BASE_URL}?${new URLSearchParams(params).toString()}`;
+    const params = new URLSearchParams({ lat: String(latitude), lon: String(longitude), date: formatDateForApi(date) });
+    const url = `${API_URL}?${params.toString()}`;
 
     try {
         const response = await fetch(url);

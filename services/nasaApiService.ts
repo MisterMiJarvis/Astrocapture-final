@@ -6,7 +6,9 @@ const API_URL = '/api/nasa/apod';
 export const fetchImageOfTheDay = async (date: Date): Promise<APOD> => {
     if (Number.isNaN(date.getTime())) throw new Error('Invalid APOD date.');
     const dateString = date.toISOString().slice(0, 10);
-    const response = await fetch(`${API_URL}?date=${encodeURIComponent(dateString)}`);
+    let response: Response;
+    try { response = await fetch(`${API_URL}?date=${encodeURIComponent(dateString)}`); }
+    catch { throw new Error('NASA APOD service is temporarily unavailable.'); }
     let payload: unknown;
     try {
         payload = await response.json();

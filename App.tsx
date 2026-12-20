@@ -674,7 +674,7 @@ const Footer: React.FC<{ config: FooterConfig, isLoggedIn: boolean, onNavigateTo
         </div>
       </div>
       <div className="mt-8 pt-8 border-t border-border flex flex-col md:flex-row justify-between items-center gap-4">
-        <p className="text-sm text-text-secondary/50">System Status: Operational // v4.2.0</p>
+        <p className="text-sm text-text-secondary/50">System Status: Operational // v5.0.0</p>
         <div className="flex flex-wrap justify-center gap-4 items-center">
           <button onClick={onNavigateToAbout} className="text-sm text-text-secondary hover:text-primary">About</button>
           <button onClick={onNavigateToLicense} className="text-sm text-text-secondary hover:text-primary">License</button>
