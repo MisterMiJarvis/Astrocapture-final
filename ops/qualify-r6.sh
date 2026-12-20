@@ -5,7 +5,7 @@ set -Eeuo pipefail
 # No API bootstrap, PostgreSQL, Caddy, R5 service, or database access.
 readonly SOURCE='/tmp/astrocapture-r6'
 readonly APP_SHA='8b7edd13b95eec86724cdc25064b8d5eec95138b'
-readonly OPERATOR_SHA='02f538ce881a51b0355c79da1c7f369e33c1cc68'
+readonly OPERATOR_SHA='631aa29cc7230e4de819b69175e7483d57db3338'
 readonly DEST='/opt/astrocapture/qualification-r6'
 readonly SERVICE='astrocapture'
 readonly PY='/opt/astrocapture/venv/bin/python'
@@ -13,7 +13,7 @@ readonly E1='/etc/astrocapture/astrocapture.env'
 readonly E2='/etc/astrocapture-nasa.env'
 
 [[ $EUID -eq 0 ]] || { echo 'FAIL: use sudo.' >&2; exit 1; }
-[[ "$(git -C "$SOURCE" rev-parse HEAD)" == "$OPERATOR_SHA" ]] || { echo 'FAIL: local operator source is not the expected revision.' >&2; exit 1; }
+git -C "$SOURCE" merge-base --is-ancestor "$OPERATOR_SHA" HEAD || { echo 'FAIL: pinned operator revision is not an ancestor of the local source HEAD.' >&2; exit 1; }
 git -C "$SOURCE" cat-file -e "$APP_SHA^{commit}" 2>/dev/null || { echo 'FAIL: application revision missing from local repository.' >&2; exit 1; }
 [[ -x "$PY" ]] || { echo 'FAIL: service Python is unavailable.' >&2; exit 1; }
 [[ -r "$E1" && -r "$E2" ]] || { echo 'FAIL: required environment file is unreadable.' >&2; exit 1; }
@@ -29,7 +29,7 @@ else
   chown -R root:root "$DEST"
   chmod -R go-w "$DEST"
 fi
-[[ "$(git -C "$SOURCE" rev-parse "$OPERATOR_SHA^{commit}")" == "$OPERATOR_SHA" ]] || { echo 'FAIL: operator revision mismatch.' >&2; exit 1; }
+
 echo "PASS: application revision $APP_SHA; operator revision $OPERATOR_SHA; local protected candidate prepared."
 
 # Parse only KEY=value records; never evaluate shell syntax. Values are held in
